@@ -1,0 +1,104 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "A meat product in the shop inventory.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Name of the meat cut (e.g., Ribeye Steak)" },
+        "category": { "type": "string", "description": "Category (e.g., Beef, Poultry, Pork)" },
+        "unit": { "type": "string", "description": "Unit of measurement (e.g., kg, lb, piece)" },
+        "pricePerUnit": { "type": "number", "description": "Price per unit" },
+        "currentStock": { "type": "number", "description": "Current quantity in stock" },
+        "minStockThreshold": { "type": "number", "description": "Minimum stock before alert" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "unit", "pricePerUnit", "currentStock"]
+    },
+    "InventoryLog": {
+      "title": "InventoryLog",
+      "description": "A record of stock changes.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "description": "ID of the product" },
+        "type": { "type": "string", "enum": ["IN", "OUT"], "description": "Stock in or out" },
+        "quantity": { "type": "number", "description": "Amount changed" },
+        "reason": { "type": "string", "description": "Reason (e.g., Purchase, Sale, Waste)" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "staffId": { "type": "string", "description": "ID of the staff who made the change" }
+      },
+      "required": ["productId", "type", "quantity", "timestamp"]
+    },
+    "Sale": {
+      "title": "Sale",
+      "description": "A customer transaction.",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string", "description": "ID of the customer (optional for guest)" },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "productId": { "type": "string" },
+              "productName": { "type": "string" },
+              "quantity": { "type": "number" },
+              "price": { "type": "number" },
+              "subtotal": { "type": "number" }
+            }
+          }
+        },
+        "totalAmount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["CASH", "CARD", "UPI"] },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["items", "totalAmount", "timestamp"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Customer details for CRM.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "totalSpent": { "type": "number" },
+        "lastVisit": { "type": "string", "format": "date-time" },
+        "notes": { "type": "string" }
+      },
+      "required": ["name", "phone"]
+    },
+    "User": {
+      "title": "User",
+      "description": "Shop staff or admin user.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["ADMIN", "STAFF"] }
+      },
+      "required": ["name", "email", "role"]
+    },
+    "Feedback": {
+      "title": "Feedback",
+      "description": "Customer feedback on orders.",
+      "type": "object",
+      "properties": {
+        "saleId": { "type": "string", "description": "ID of the sale" },
+        "customerId": { "type": "string", "description": "ID of the customer (optional)" },
+        "rating": { "type": "number", "description": "Rating from 1 to 5" },
+        "comment": { "type": "string", "description": "Customer's feedback text" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["saleId", "rating", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": { "schema": "Product", "description": "Meat inventory items" },
+    "/inventoryLogs/{logId}": { "schema": "InventoryLog", "description": "History of stock movements" },
+    "/sales/{saleId}": { "schema": "Sale", "description": "Customer sales records" },
+    "/customers/{customerId}": { "schema": "Customer", "description": "Customer database" },
+    "/users/{userId}": { "schema": "User", "description": "Staff user profiles" },
+    "/feedback/{feedbackId}": { "schema": "Feedback", "description": "Customer feedback records" }
+  }
+}

@@ -1,0 +1,164 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: products
+    // Fields: name (string), category (string), unit (string), pricePerUnit (number), currentStock (number), minStockThreshold (number), updatedAt (timestamp)
+    //
+    // Collection: inventoryLogs
+    // Fields: productId (string), type (string: IN/OUT), quantity (number), reason (string), timestamp (timestamp), staffId (string)
+    //
+    // Collection: sales
+    // Fields: customerId (string), items (list of maps), totalAmount (number), paymentMethod (string), timestamp (timestamp)
+    //
+    // Collection: customers
+    // Fields: name (string), phone (string), email (string), totalSpent (number), lastVisit (timestamp), notes (string)
+    //
+    // Collection: users
+    // Fields: name (string), email (string), role (string: ADMIN/STAFF)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isBootstrapAdmin() {
+      return isAuthenticated() &&
+             request.auth.token.email.lower() == "prasanthethiraj19@gmail.com";
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        ( isBootstrapAdmin() ||
+          (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'ADMIN') );
+    }
+
+    function isStaff() {
+      return isAuthenticated() &&
+        ( isAdmin() || (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'STAFF') );
+    }
+
+    function isValidProduct(data) {
+      let requiredFields = ['name', 'category', 'unit', 'pricePerUnit', 'currentStock', 'minStockThreshold'];
+      let optionalFields = ['updatedAt'];
+      return data.keys().hasAll(requiredFields) &&
+             data.keys().hasOnly(requiredFields.concat(optionalFields)) &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.category is string &&
+             data.unit is string &&
+             data.pricePerUnit is number && data.pricePerUnit >= 0 &&
+             data.currentStock is number &&
+             data.minStockThreshold is number &&
+             ( !('updatedAt' in data) || data.updatedAt is timestamp );
+    }
+
+    function isValidInventoryLog(data) {
+      let requiredFields = ['productId', 'type', 'quantity', 'reason', 'timestamp', 'staffId'];
+      let optionalFields = ['productName'];
+      return data.keys().hasAll(requiredFields) &&
+             data.keys().hasOnly(requiredFields.concat(optionalFields)) &&
+             data.productId is string &&
+             data.type in ['IN', 'OUT'] &&
+             data.quantity is number && data.quantity > 0 &&
+             data.reason is string &&
+             data.timestamp is timestamp &&
+             data.staffId == request.auth.uid;
+    }
+
+    function isValidSale(data) {
+      let requiredFields = ['items', 'totalAmount', 'paymentMethod', 'timestamp'];
+      let optionalFields = ['orderId', 'customerId', 'customerName'];
+      return data.keys().hasAll(requiredFields) &&
+             data.keys().hasOnly(requiredFields.concat(optionalFields)) &&
+             data.items is list && data.items.size() > 0 &&
+             data.totalAmount is number && data.totalAmount >= 0 &&
+             data.paymentMethod in ['CASH', 'UPI', 'CARD'] &&
+             data.timestamp is timestamp;
+    }
+
+    function isValidCustomer(data) {
+      let requiredFields = ['name', 'phone'];
+      let optionalFields = ['email', 'notes', 'totalSpent', 'lastVisit', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(requiredFields) &&
+             data.keys().hasOnly(requiredFields.concat(optionalFields)) &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.phone is string && data.phone.size() >= 10 && data.phone.size() <= 15 &&
+             ( !('email' in data) || data.email is string ) &&
+             ( !('totalSpent' in data) || data.totalSpent is number );
+    }
+
+    function isValidUser(data) {
+      let requiredFields = ['id', 'name', 'email', 'role'];
+      return data.keys().hasAll(requiredFields) &&
+             data.keys().hasOnly(requiredFields) &&
+             data.name is string && data.name.size() > 0 &&
+             data.email is string &&
+             data.role in ['ADMIN', 'STAFF'];
+    }
+
+    function isValidFeedback(data) {
+      let requiredFields = ['saleId', 'rating', 'timestamp'];
+      let optionalFields = ['orderId', 'customerId', 'customerName', 'comment'];
+      return data.keys().hasAll(requiredFields) &&
+             data.keys().hasOnly(requiredFields.concat(optionalFields)) &&
+             data.saleId is string &&
+             data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+             data.timestamp is timestamp;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /products/{productId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isStaff() && isValidProduct(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /inventoryLogs/{logId} {
+      allow read: if isStaff();
+      allow create: if isStaff() && isValidInventoryLog(request.resource.data);
+      allow update, delete: if isAdmin();
+    }
+
+    match /sales/{saleId} {
+      allow read: if isStaff();
+      allow create: if isStaff() && isValidSale(request.resource.data);
+      allow update, delete: if isAdmin();
+    }
+
+    match /customers/{customerId} {
+      allow read: if isStaff();
+      allow create, update: if isStaff() && isValidCustomer(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /users/{userId} {
+      allow read: if isAuthenticated() && (request.auth.uid == userId || isBootstrapAdmin() || (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'ADMIN'));
+      allow create: if isAuthenticated() && (request.auth.uid == userId) && 
+        (request.resource.data.role == 'STAFF' || (request.resource.data.role == 'ADMIN' && isBootstrapAdmin()));
+      allow update: if isAdmin() || (isAuthenticated() && request.auth.uid == userId && request.resource.data.role == resource.data.role);
+      allow delete: if isAdmin();
+    }
+
+    match /feedback/{feedbackId} {
+      allow read: if isStaff();
+      allow create: if isValidFeedback(request.resource.data);
+      allow update, delete: if isAdmin();
+    }
+
+    // Default deny
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}
